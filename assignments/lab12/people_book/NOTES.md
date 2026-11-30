@@ -34,3 +34,24 @@ Retry happens after a failure. The user did not ask for different people, they j
 
 **Lab 11 needed a second request for details and this lab does not. What in the two APIs explains the difference?**
 In Lab 11 (DummyJSON) the list response did not carry everything the details screen showed, and DummyJSON can return a single record by id (`/users/{id}`), so details made a second request. randomuser.me has no endpoint for one person, because a person exists only inside the response that generated them. But each person in the list response already contains every field (name, location, picture, dob, contact). So the app passes the `Person` object it already has to the details screen.
+
+## Part 4 – Settings with shared_preferences
+
+**Sort into "belongs in shared_preferences" or not, with one reason each.**
+| Value | Belongs? | Reason |
+|---|---|---|
+| The theme | Yes | One small `bool` read at startup, which is exactly what key-value storage is for. |
+| A login token | No | shared_preferences is a plain unencrypted file that anyone with root or a backup can read. Secrets go in the Android Keystore or iOS Keychain (for example `flutter_secure_storage`). |
+| 500 favourite people | No | That is a list of structured records you need to sort, search, count and update one by one. Preferences have no queries and load every value into memory at startup, so this belongs in SQLite. |
+| The last seed | Yes | One short `String`. It is a setting about what the user was looking at, not real data. |
+
+**Misspell the key in one getter only. Does the compiler complain? What does the user see?**
+No. A key is just a `String`, so the compiler cannot know it is wrong. The setter writes to the right key and the misspelled getter reads a key that was never written, so it gets `null` and returns the default. While the app is running the Cubit still shows the new value, but after a restart the setting is back to the default. For example, dark mode "doesn't save". Keeping keys as `static const` fields means each key is typed only once.
+
+**With Device Explorer, find the file where your values are stored. What format is it, and what do the keys look like?**
+`/data/data/com.example.people_book/shared_prefs/FlutterSharedPreferences.xml`. It is an XML file. Every key gets a `flutter.` prefix, for example `<boolean name="flutter.dark_mode" value="true" />`, `<int name="flutter.page_size" value="50" />`, `<string name="flutter.seed">…</string>`. The nationality list is stored as one `<string>` with an encoded prefix in front of the list.
+> TODO: open it on the emulator and paste or adjust the real lines here.
+
+**Uninstall the app and install it again. What happened to the settings?**
+They were gone and the app started with the defaults (light theme, 20 per page, all nationalities, new seed). The prefs file lives in the app's private data folder, and Android deletes that folder on uninstall. (On a real phone, Android Auto Backup can sometimes restore it after a reinstall.)
+> TODO: confirm on the emulator.
