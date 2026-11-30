@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../cubit/people_cubit.dart';
+import '../widgets/favourite_button.dart';
 import '../widgets/person_tile.dart';
 import 'details_screen.dart';
 import 'favourites_screen.dart';
@@ -76,6 +77,7 @@ class _PeopleList extends StatelessWidget {
           final person = people[index];
           return PersonTile(
             person: person,
+            trailing: FavouriteButton(person: person),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => DetailsScreen(person: person)),
             ),
