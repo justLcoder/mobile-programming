@@ -26,3 +26,11 @@ No. With `seed=lab12` and `gender=female`, the 10 results were a mix of male and
 
 **The response contains login.password and its hashes. Why is ignoring every key you do not need the right default?**
 Every field you read is one more thing that can break. If the API changes or removes it, or sends it in a different type, parsing crashes. Fields you never read cannot do that. It also keeps sensitive data like passwords and hashes out of memory, logs and the SQLite database, since you should not store what you do not need. And with `inc` the app does not even download most of them, so responses are smaller.
+
+## Part 3 – Cubit for the people list
+
+**Retry keeps the seed and pull to refresh changes it. Why is that the right behaviour for each?**
+Retry happens after a failure. The user did not ask for different people, they just want the request that failed to go through, so the same seed brings back the same list and later pages still match it. Pull to refresh is the user asking for new data. With the same seed the API would return exactly the same people, so refresh needs a new seed to show anything new.
+
+**Lab 11 needed a second request for details and this lab does not. What in the two APIs explains the difference?**
+In Lab 11 (DummyJSON) the list response did not carry everything the details screen showed, and DummyJSON can return a single record by id (`/users/{id}`), so details made a second request. randomuser.me has no endpoint for one person, because a person exists only inside the response that generated them. But each person in the list response already contains every field (name, location, picture, dob, contact). So the app passes the `Person` object it already has to the details screen.
