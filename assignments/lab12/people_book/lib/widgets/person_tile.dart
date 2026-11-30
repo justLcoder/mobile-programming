@@ -27,7 +27,11 @@ class PersonTile extends StatelessWidget {
         ),
       ),
       title: Text(person.fullName),
-      subtitle: Text('${person.city}, ${person.country} · ${person.nat}'),
+      subtitle: Text(
+        '${person.city}, ${person.country} · ${person.nat}'
+        '${person.note != null ? '\n📝 ${person.note}' : ''}',
+      ),
+      isThreeLine: person.note != null,
       trailing: trailing,
     );
   }

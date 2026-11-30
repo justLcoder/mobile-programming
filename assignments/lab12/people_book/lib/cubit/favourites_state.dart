@@ -13,6 +13,7 @@ final class FavouritesLoaded extends FavouritesState {
     required this.people,
     required this.uuids,
     required this.count,
+    this.notes = const {},
     this.query = '',
   });
 
@@ -24,6 +25,9 @@ final class FavouritesLoaded extends FavouritesState {
 
   /// Total number of favourites, from SELECT COUNT(*).
   final int count;
+
+  /// Note per favourite uuid (null when there is none).
+  final Map<String, String?> notes;
 
   final String query;
 

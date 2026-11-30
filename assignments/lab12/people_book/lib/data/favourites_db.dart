@@ -15,7 +15,8 @@ class FavouritesDb {
     final db = await f.openDatabase(
       path ?? join(await f.getDatabasesPath(), 'people_book.db'),
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
+        // New installs: the full, current table.
         onCreate: (db, version) => db.execute('''
           CREATE TABLE $_table (
             uuid TEXT PRIMARY KEY,
@@ -34,8 +35,15 @@ class FavouritesDb {
             latitude REAL NOT NULL,
             longitude REAL NOT NULL,
             id_value TEXT,
-            saved_at INTEGER NOT NULL
+            saved_at INTEGER NOT NULL,
+            note TEXT
           )'''),
+        // Existing installs: change the table step by step, keep the rows.
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await db.execute('ALTER TABLE $_table ADD COLUMN note TEXT');
+          }
+        },
       ),
     );
     return FavouritesDb(db);
@@ -83,6 +91,13 @@ class FavouritesDb {
 
   Future<void> remove(String uuid) =>
       _db.delete(_table, where: 'uuid = ?', whereArgs: [uuid]);
+
+  Future<void> updateNote(String uuid, String? note) => _db.update(
+        _table,
+        {'note': (note == null || note.trim().isEmpty) ? null : note.trim()},
+        where: 'uuid = ?',
+        whereArgs: [uuid],
+      );
 
   Future<void> close() => _db.close();
 }

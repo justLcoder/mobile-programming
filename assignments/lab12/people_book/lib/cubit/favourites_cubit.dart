@@ -20,6 +20,7 @@ class FavouritesCubit extends Cubit<FavouritesState> {
     emit(FavouritesLoaded(
       people: shown,
       uuids: {for (final p in all) p.uuid},
+      notes: {for (final p in all) p.uuid: p.note},
       count: count,
       query: _query,
     ));
@@ -48,10 +49,16 @@ class FavouritesCubit extends Cubit<FavouritesState> {
         people: current.people.where((p) => p.uuid != uuid).toList(),
         uuids: {...current.uuids}..remove(uuid),
         count: current.count - 1,
+        notes: current.notes,
         query: current.query,
       ));
     }
     await _db.remove(uuid);
+    await load();
+  }
+
+  Future<void> updateNote(String uuid, String? note) async {
+    await _db.updateNote(uuid, note);
     await load();
   }
 }

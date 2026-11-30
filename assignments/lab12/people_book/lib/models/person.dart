@@ -16,6 +16,7 @@ class Person {
     required this.latitude,
     required this.longitude,
     this.idValue,
+    this.note,
   });
 
   final String uuid;
@@ -34,6 +35,9 @@ class Person {
   final double latitude;
   final double longitude;
   final String? idValue;
+
+  /// The user's note. Only favourites (database rows) have one.
+  final String? note;
 
   String get fullName => '$firstName $lastName';
 
@@ -104,5 +108,6 @@ class Person {
         latitude: (row['latitude'] as num).toDouble(),
         longitude: (row['longitude'] as num).toDouble(),
         idValue: row['id_value'] as String?,
+        note: row['note'] as String?,
       );
 }

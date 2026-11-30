@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/person.dart';
 import '../widgets/favourite_button.dart';
+import '../widgets/note_tile.dart';
 
 class DetailsScreen extends StatelessWidget {
   const DetailsScreen({super.key, required this.person});
@@ -45,6 +46,7 @@ class DetailsScreen extends StatelessWidget {
                 style: Theme.of(context).textTheme.headlineSmall),
           ),
           const SizedBox(height: 12),
+          NoteTile(person: p),
           ListTile(leading: const Icon(Icons.email), title: Text(p.email)),
           ListTile(leading: const Icon(Icons.phone), title: Text(p.phone)),
           ListTile(
