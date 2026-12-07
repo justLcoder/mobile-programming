@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:motion_lab/demos/animated_list_demo.dart';
 import 'package:motion_lab/demos/explicit_demo.dart';
+import 'package:motion_lab/demos/hero_demo.dart';
 import 'package:motion_lab/demos/implicit_demo.dart';
 import 'package:motion_lab/demos/physics_demo.dart';
+import 'package:motion_lab/demos/precanned_demo.dart';
+import 'package:motion_lab/demos/shopping_list_demo.dart';
 import 'package:motion_lab/demos/staggered_demo.dart';
 import 'package:motion_lab/demos/tween_demo.dart';
 import 'package:motion_lab/main.dart';
@@ -123,6 +127,94 @@ void main() {
       await tester.pumpAndSettle();
       final bottom = tester.getCenter(find.byKey(PhysicsDemo.ballKey)).dy;
       expect(bottom, greaterThan(top + 300));
+    });
+  });
+
+  group('Part 4 · Hero, Material motion and lists', () {
+    testWidgets('AnimatedList adds Item 4, then removes it', (tester) async {
+      await tester.pumpWidget(_app(const AnimatedListDemo()));
+      await tester.tap(find.byType(FloatingActionButton));
+      // The first pump starts the item's ticker at t = 0 (a zero-height row,
+      // which find.text skips as offstage); the second moves it to 150 ms.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('Item 4'), findsOneWidget);
+
+      await tester.pumpAndSettle();
+      final delete = find.descendant(
+        of: find.ancestor(of: find.text('Item 4'), matching: find.byType(ListTile)),
+        matching: find.byIcon(Icons.delete),
+      );
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      expect(find.text('Item 4'), findsNothing);
+    });
+
+    testWidgets('Hero flies box-0 to the detail page', (tester) async {
+      await tester.pumpWidget(_app(const HeroDemo()));
+      await tester.tap(find.text('Red'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      // Mid-flight the box is in the Overlay, between the two sizes.
+      expect(find.byType(Hero), findsWidgets);
+      await tester.pumpAndSettle();
+      expect(find.text('box-0'), findsOneWidget);
+      expect(
+          find.descendant(of: find.byType(AppBar), matching: find.text('box-0')),
+          findsOneWidget);
+    });
+
+    testWidgets('shopping list adds, removes and clears with animations',
+        (tester) async {
+      await tester.pumpWidget(_app(const ShoppingListDemo()));
+      expect(find.text('4 items'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'Coffee');
+      await tester.tap(find.text('Add'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Coffee'), findsOneWidget);
+      expect(find.text('just added'), findsOneWidget);
+      expect(find.text('5 items'), findsOneWidget);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Remove Milk'));
+      await tester.pump(const Duration(milliseconds: 100));
+      // Still on screen with its own name while it leaves.
+      expect(find.text('Milk'), findsOneWidget);
+      expect(find.text('removing…'), findsOneWidget);
+      expect(find.text('4 items'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('Milk'), findsNothing);
+
+      await tester.tap(find.text('Clear all'));
+      await tester.pump(const Duration(milliseconds: 40));
+      // One by one: after 40 ms only the first row has started to leave.
+      expect(find.text('removing…'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byType(ListTile), findsNothing);
+      expect(find.textContaining('Your list is empty'), findsOneWidget);
+    });
+
+    testWidgets('onboarding steps through three pages', (tester) async {
+      await tester.pumpWidget(_app(const OnboardingScreen()));
+      expect(find.text('Welcome'), findsOneWidget);
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('Explore'), findsOneWidget);
+      expect(find.text('Welcome'), findsNothing);
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('Done'), findsOneWidget);
+    });
+
+    testWidgets('showModal opens a fade-scale dialog', (tester) async {
+      await tester.pumpWidget(_app(const PrecannedDemo()));
+      await tester.tap(find.byTooltip('Dialog'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
     });
   });
 }

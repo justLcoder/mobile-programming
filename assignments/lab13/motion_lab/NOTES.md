@@ -55,3 +55,33 @@ In the sample, the **width** (0.25–0.6) and the **border radius** (0.5–0.8) 
 
 **Why `AnimatedBuilder` and not `setState` inside an `addListener`? What is rebuilt in each case?**
 `setState` in a listener marks the whole `State` dirty, so `build` runs on every frame (about 60 times a second) and rebuilds the entire screen: the `Scaffold`, `AppBar`, buttons and all. `AnimatedBuilder` listens to the animation itself and only re-runs its own `builder`, so just the small subtree that depends on the value (the `Opacity` and `Container`) is rebuilt. Everything else, plus the `child` passed into it, is built once. The physics sample does use `setState` in a listener, so that whole screen rebuilds on every frame of the spring. That is fine for a demo, but it is the more expensive way.
+
+## Part 4 – Hero, Material motion and animated lists
+
+Where the extra screens are: the onboarding (T13) and the `showModal` dialog are the two icons in the app bar of **3 · Pre-canned**. The shopping list (T14) is the cart icon in the app bar of **10 · Animated list**, and its grid/list icon switches between `AnimatedList` and `AnimatedGrid`.
+
+Two fixes to the samples on Flutter 3.47:
+- `OpenContainer` wraps the closed widget in a `ColoredBox` (its `closedColor`), and newer Flutter asserts "ListTile background color or ink splashes may be invisible". I wrapped the `ListTile` in a transparent `Material` inside `closedBuilder`.
+- T15 says to tap the FAB, then `pump(150 ms)`. With one pump the new row's ticker only *starts* in that frame, so the row has 0 height and `find.text('Item 4')` skips it as offstage. The test does `pump()` and then `pump(150 ms)`, the same pattern as the explicit-demo test.
+
+**T14 – what changed in the code with `AnimatedGrid` (2 columns)?**
+Very little. The data code (`_items`, `insertItem`, `removeItem`, the item builders) did not change at all, because `AnimatedGridState` has the same `insertItem` / `removeItem` API as `AnimatedListState`. What changed:
+- I needed a `GlobalKey<AnimatedGridState>` next to the `GlobalKey<AnimatedListState>`. The two states have no public common type, so two small helpers (`_insertAt`, `_removeAt`) call whichever is active.
+- `AnimatedGrid` needs a `gridDelegate` (`SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 2.4)`).
+- Visually, the remove animation is different: in a list, `SizeTransition` shrinks the row's height and the rows below slide up smoothly. In a grid every cell has a fixed size from the delegate, so the cell only fades and its content shrinks inside it, and the following items jump to their new cells when it finishes.
+
+**Give two Heroes on the same screen the same tag. What error appears, and at what moment?**
+Nothing happens when the screen is built: the screen with two `Hero(tag: 'x')` shows fine. The error comes when you **navigate** (push or pop a route), because only then does the `HeroController` collect all heroes of the route to start the flight:
+```
+There are multiple heroes that share the same tag within a subtree.
+Within each subtree for which heroes are to be animated (i.e. a PageRoute subtree), each Hero must
+have a unique non-null tag.
+In this case, multiple heroes had the following tag: x
+```
+It is thrown from `HeroController._startHeroTransition` in a scheduler callback on the first frame of the transition. (Checked with a throwaway widget test.)
+
+**Why does `removeItem` need a builder for the removed item, when the item is already gone from `_items`?**
+The item has to stay on screen for the 300 ms while it fades and shrinks, but the list's `itemBuilder` can no longer build it: it reads `_items[index]`, and that index now holds the *next* item (or is out of range). So `AnimatedList` asks for a separate builder that builds the old item from the value we saved (`removed`) and gets the reverse animation (1 → 0). That is also how the leaving row keeps showing its own name ("Apples · removing…") instead of its neighbour's.
+
+**FadeThroughTransition or SharedAxisTransition: which tells the user that two screens are next to each other in space? Where would you use each?**
+`SharedAxisTransition`. Both screens slide along the same axis, so it feels like moving left/right (or forward/back) through a sequence. I use it for the onboarding steps, and it would also fit a stepper, a checkout flow or tabs that are in a fixed order. `FadeThroughTransition` says the opposite: the screens are **not** related in space. The old one fades out, and the new one fades and scales in. That is what I used for the bottom navigation (Inbox ↔ Starred), where the destinations are separate places.
