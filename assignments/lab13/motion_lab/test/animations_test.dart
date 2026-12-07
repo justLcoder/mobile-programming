@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lottie/lottie.dart';
 import 'package:motion_lab/demos/animated_list_demo.dart';
+import 'package:motion_lab/demos/custom_demo.dart';
 import 'package:motion_lab/demos/explicit_demo.dart';
 import 'package:motion_lab/demos/hero_demo.dart';
 import 'package:motion_lab/demos/implicit_demo.dart';
@@ -10,6 +14,9 @@ import 'package:motion_lab/demos/shopping_list_demo.dart';
 import 'package:motion_lab/demos/staggered_demo.dart';
 import 'package:motion_lab/demos/tween_demo.dart';
 import 'package:motion_lab/main.dart';
+import 'package:motion_lab/widgets/heart_like_button.dart';
+import 'package:motion_lab/widgets/ring_painter.dart';
+import 'package:motion_lab/widgets/wave_painter.dart';
 
 Widget _app(Widget home) => MaterialApp(home: home);
 
@@ -215,6 +222,72 @@ void main() {
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
+    });
+  });
+
+  group('Part 5 · custom, Lottie and Rive', () {
+    test('RingPainter repaints only when the sweep changes', () {
+      expect(RingPainter(0.5).shouldRepaint(RingPainter(0.5)), isFalse);
+      expect(RingPainter(0.5).shouldRepaint(RingPainter(0.75)), isTrue);
+    });
+
+    test('dots are a third of a cycle apart', () {
+      // At t = 0.25 the sine of dot 0 is at its peak.
+      expect(DotsPainter.radiusAt(0.25, 0), closeTo(DotsPainter.maxRadius, 1e-9));
+      // Dot 1 reaches the same radius a third of a cycle earlier.
+      expect(DotsPainter.radiusAt(0.25 - 1 / 3, 1),
+          closeTo(DotsPainter.maxRadius, 1e-9));
+      expect(DotsPainter.radiusAt(0.25, 1), lessThan(DotsPainter.maxRadius));
+    });
+
+    testWidgets('CustomDemo runs for a second with a WavePainter',
+        (tester) async {
+      await tester.pumpWidget(_app(const CustomDemo()));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      final wave = find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is WavePainter);
+      expect(wave, findsOneWidget);
+      // The ring animated to 75 %.
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('75 %'), findsOneWidget);
+    });
+
+    test('heart.json lasts (op - ip) / fr = 2 seconds', () async {
+      final bytes = File('assets/lottie/heart.json').readAsBytesSync();
+      final composition = await LottieComposition.fromBytes(bytes);
+      expect(composition.duration, const Duration(seconds: 2));
+    });
+
+    // DesignerDemo itself is not widget-tested: RiveAnimation loads the
+    // native rive_common library, which `flutter test` cannot open.
+    testWidgets('Lottie heart plays forward, then in reverse', (tester) async {
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+            _app(const Scaffold(body: Center(child: HeartLikeButton()))));
+        // Let the asset load and the composition parse off the fake clock.
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pump();
+      expect(find.text('Tap the heart'), findsOneWidget);
+
+      final lottie = find.byType(Lottie);
+      AnimationController controller() =>
+          tester.widget<Lottie>(lottie).controller! as AnimationController;
+      expect(controller().duration, const Duration(seconds: 2));
+
+      await tester.tap(lottie);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(controller().status, AnimationStatus.forward);
+      await tester.pumpAndSettle();
+      expect(controller().value, 1.0);
+      expect(find.text('Liked'), findsOneWidget);
+
+      await tester.tap(lottie);
+      await tester.pumpAndSettle();
+      expect(controller().value, 0.0);
+      expect(find.text('Tap the heart'), findsOneWidget);
     });
   });
 }

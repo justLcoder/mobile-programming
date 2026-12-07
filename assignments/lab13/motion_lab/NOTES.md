@@ -85,3 +85,59 @@ The item has to stay on screen for the 300 ms while it fades and shrinks, but th
 
 **FadeThroughTransition or SharedAxisTransition: which tells the user that two screens are next to each other in space? Where would you use each?**
 `SharedAxisTransition`. Both screens slide along the same axis, so it feels like moving left/right (or forward/back) through a sequence. I use it for the onboarding steps, and it would also fit a stepper, a checkout flow or tabs that are in a fixed order. `FadeThroughTransition` says the opposite: the screens are **not** related in space. The old one fades out, and the new one fades and scales in. That is what I used for the bottom navigation (Inbox ↔ Starred), where the destinations are separate places.
+
+## Part 5 – Custom and designer-made animations
+
+### Asset sources and licences
+
+| File | Source | Licence |
+|---|---|---|
+| `assets/lottie/heart.json` | Written by hand for this lab (one shape layer: a heart path whose scale pops 70 % → 125 % → 92 % → 106 % → 100 % and whose fill goes from grey to pink). It is not from LottieFiles. | Our own work, no third-party rights. Free to use. |
+| `assets/rive/vehicles.riv` | Rive's official Flutter runtime examples: `example/assets/vehicles.riv` in the `rive` package 0.13.20 (github.com/rive-app/rive-flutter). It is the same file as the lab sample's `https://cdn.rive.app/animations/vehicles.riv`, bundled offline. | MIT License, Copyright (c) 2020 Rive (the licence of the rive-flutter repository and package). |
+
+The Rive input: the file has a state machine called `bumpy` with a **trigger** input `bump`. `onInit` creates a `StateMachineController.fromArtboard(artboard, 'bumpy')`, adds it to the artboard and keeps `findInput<bool>('bump')` (an `SMITrigger`). The **Bump the van** button calls `fire()` on it. The controller is disposed in `dispose()`, because `RiveAnimation` only disposes the controllers it created itself.
+
+The like button (T18) is its own widget, `lib/widgets/heart_like_button.dart`, so it could be widget-tested. `DesignerDemo` itself is not widget-tested: `RiveAnimation` needs the native `rive_common_plugin.dll`, and `flutter test` fails with "Failed to load dynamic library".
+
+**Remove `super(repaint: progress)` and run. What stops moving? Why does `shouldRepaint => true` not fix it?**
+The wave freezes (and so do the loading dots, which use the same pattern). It is painted once, at the first frame, and never again, even though the controller is still repeating. `repaint:` is the only link between the animation and the painter: it makes the `RenderCustomPaint` listen to the animation and call `markNeedsPaint` on every tick. `shouldRepaint` is only asked when the `CustomPaint` widget is **rebuilt** with a new painter object. Nothing rebuilds `CustomDemo` while the controller runs (there is no `setState` and no `AnimatedBuilder`), so `shouldRepaint` is never called and returning `true` changes nothing.
+
+**Find `fr`, `ip` and `op` in your Lottie JSON. Compute the length and compare with `composition.duration`.**
+`"fr": 30, "ip": 0, "op": 60`. The length is (op − ip) / fr = (60 − 0) / 30 = **2.0 s**. `composition.duration` is `0:00:02.000000`, the same. A unit test loads the file with `LottieComposition.fromBytes` and checks it.
+
+**Name one thing a Rive state machine can do that a Lottie file cannot.**
+It can react to input at runtime. A state machine has inputs (bool, number, trigger) and pointer listeners, and it decides inside the file which animation to play next and blends between states. For example, the van in `vehicles.riv` switches to its "bump" animation when the trigger fires, then goes back to idle by itself. A Lottie file is just one fixed timeline. The app can only play, reverse, stop or seek it, so any logic has to be written in Flutter.
+
+**When is a CustomPainter a better choice than a Lottie file?**
+- **Drawing from data**: a progress ring, a chart, or a wave whose height follows a value. A Lottie timeline is fixed when it is exported, but a painter draws whatever number you give it (`RingPainter(0.75)`).
+- **Theme colours**: a painter can use `Theme.of(context).colorScheme` and follow light/dark mode automatically. A Lottie file has its colours baked into the JSON (they can only be overridden with value delegates).
+- **File size and dependencies**: `RingPainter` is about 40 lines of Dart and no asset. A Lottie needs a JSON file (often tens of kB) plus the `lottie` package.
+- Simple geometric motion, like dots, rings, waves and spinners, is quick to write in code. Lottie is better when the designer's artwork is complex (characters, illustrations) and would take far longer to rebuild by hand.
+
+## Checkpoint questions
+
+**1. Trace one frame of the explicit demo, from the screen refresh to the rotated logo.**
+1. **Screen refresh (vsync).** The engine receives the display's vsync signal and calls `SchedulerBinding.handleBeginFrame` (flutter/scheduler/binding.dart).
+2. **`Ticker`.** It is created by `SingleTickerProviderStateMixin.createTicker` when the `AnimationController` constructor calls `vsync.createTicker(_tick)`, so it effectively comes from `_ExplicitDemoState` in `lib/demos/explicit_demo.dart`. It registered a transient frame callback, and the scheduler now calls it with the time elapsed since it started.
+3. **`AnimationController`**, created in `lib/demos/explicit_demo.dart` (`late final _controller`). Its `_tick` asks its simulation for the value at that elapsed time (linear 0 → 1 over 2 s), clamps it, and calls `notifyListeners()`. It also notifies status listeners if the status changed (my status `Text`).
+4. **`CurvedAnimation`** (`_turns`, also created in `explicit_demo.dart`). It is a proxy: its listeners are attached to the controller. Its `value` is `Curves.easeInOut.transform(controller.value)`.
+5. **`RotationTransition`**, created in `_ExplicitDemoState.build` (`explicit_demo.dart`). As an `AnimatedWidget` it listens to `_turns`, and on the notification it calls `setState` on its own small state. It is marked dirty, and only it (not the whole screen) is rebuilt in the build phase, with `turns.value × 2π` as the rotation.
+6. **Render object.** `RotationTransition` builds a `Transform` widget, which updates its `RenderTransform` (created by `Transform.createRenderObject`, flutter/rendering/proxy_box.dart) with the new matrix. That calls `markNeedsPaint`. In the paint phase the `RenderTransform` pushes a transform layer and paints its child, the `FlutterLogo`'s render box, rotated. The layer tree goes to the engine, which rasterises the frame. (The `AnimatedBuilder` showing "50 %" goes through the same steps, listening to the controller directly.)
+
+**2. Implicit or explicit: name one demo for each and why that choice fits. When would you switch?**
+- **Implicit: `ImplicitDemo` (4 · Implicit).** The box only has two states, small/orange and big/teal. All I do is change a flag in `setState` and let `AnimatedContainer` animate to the new values. There is no controller to create or dispose, and an interruption turns around smoothly by itself.
+- **Explicit: `ExplicitDemo` (5 · Explicit)** and the physics demo. They need things an implicit widget cannot do: repeat forever, ping-pong, stop in the middle, scrub with a slider, react to the status, or follow a `SpringSimulation` from a drag velocity.
+- **Switch from implicit to explicit** when the animation must repeat, be started/stopped/reversed on command, be driven by a gesture or a simulation, be coordinated with other animations (staggered), or when you need its status. **Switch from explicit to implicit** when the controller is only ever used as "animate to this new value". Then the controller, ticker mixin and `dispose` are just boilerplate.
+
+**3. What does a Tween decide and what does a Curve decide? Tween<double>(100, 200) at half the duration?**
+The `Tween` decides **which values**: the range from `begin` to `end` and how to interpolate between them (`lerp`). The `Curve` decides **how fast**: it maps linear time t (0 → 1) to progress, so the same tween can move evenly, ease in, overshoot or bounce. At half the duration (t = 0.5):
+- `Curves.linear`: 100 + 100 × 0.5 = **150**.
+- `Curves.easeIn` (cubic 0.42, 0, 1, 1): progress is about 0.315, so the value is about **131.5**. It is **smaller**, because easeIn starts slowly and does most of its movement in the second half.
+
+**4. What does a Hero need to find its partner, and what does AnimatedList need to stay in step with your data? What goes wrong when it is missing?**
+- A **Hero** needs a `tag` that is equal on the old route and the new route, and unique within each route. Without a matching tag on the other route, there is no flight: the widget just disappears and reappears with the normal page transition. With two heroes that share a tag on one route, the push or pop throws "There are multiple heroes that share the same tag within a subtree".
+- **AnimatedList** needs every change to `_items` to be followed by `insertItem` / `removeItem` at the **same index**, through its `GlobalKey`. That is because it keeps its own item count. If you change the data without telling it, it shows stale or wrong rows, or throws a `RangeError` when `itemBuilder` reads `_items[index]` past the end. If you call `removeItem` without a builder that uses the saved removed value, the row that is leaving shows its neighbour's data.
+
+**5. Why must every AnimationController be disposed, and why is `vsync` required? Give the bug each rule prevents.**
+- **Dispose.** A controller owns a `Ticker`, which is registered with the scheduler. If the State goes away and the controller is not disposed, a running ticker keeps asking for frames and calling listeners on a dead State: CPU and battery use, and a memory leak (the closure keeps the State alive). In debug you get "_ExplicitDemoState was disposed with an active Ticker" (Part 3), and `setState` from a listener would hit "setState() called after dispose()".
+- **vsync.** The `TickerProvider` ties the ticker to the widget's life and visibility. `TickerMode` mutes the ticker when the route is offscreen (for example another page is pushed over it, or a tab is hidden). Without it, animations on screens you cannot see would keep running at 60 fps and waste battery. It also lets `timeDilation` and the test binding's fake clock control every animation, which is why `pump(Duration)` works in the tests.
