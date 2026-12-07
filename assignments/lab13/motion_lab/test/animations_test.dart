@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:motion_lab/demos/explicit_demo.dart';
 import 'package:motion_lab/demos/implicit_demo.dart';
+import 'package:motion_lab/demos/physics_demo.dart';
+import 'package:motion_lab/demos/staggered_demo.dart';
 import 'package:motion_lab/demos/tween_demo.dart';
 import 'package:motion_lab/main.dart';
 
@@ -68,6 +71,58 @@ void main() {
           tester.widget<DropdownButton<Curve>>(find.byType(DropdownButton<Curve>));
       expect(dropdown.value, Curves.bounceOut);
       expect(dropdown.items, hasLength(5));
+    });
+  });
+
+  group('Part 3 · explicit, staggered and physics', () {
+    testWidgets('Forward for one second shows 50 %', (tester) async {
+      await tester.pumpWidget(_app(const ExplicitDemo()));
+      await tester.tap(find.text('Forward'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('50 %'), findsOneWidget);
+      expect(find.text('Status: forward'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('100 %'), findsOneWidget);
+      expect(find.text('Status: completed'), findsOneWidget);
+    });
+
+    testWidgets('slider scrubs the controller', (tester) async {
+      await tester.pumpWidget(_app(const ExplicitDemo()));
+      // Tapping the middle of the slider sets the value to about 0.5.
+      await tester.tap(find.byType(Slider));
+      await tester.pump();
+      expect(find.text('50 %'), findsOneWidget);
+    });
+
+    testWidgets('staggered box ends 200 wide', (tester) async {
+      await tester.pumpWidget(_app(const StaggeredDemo()));
+      expect(tester.getSize(find.byKey(StaggeredDemo.boxKey)).width, 50);
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byKey(StaggeredDemo.boxKey)).width, 200);
+    });
+
+    testWidgets('staggered list tiles slide in one after another',
+        (tester) async {
+      await tester.pumpWidget(_app(const StaggeredListDemo()));
+      await tester.pump(const Duration(milliseconds: 300));
+      final first = tester.getTopLeft(find.text('Tile 1')).dx;
+      final last = tester.getTopLeft(find.text('Tile 5')).dx;
+      expect(first, greaterThan(last)); // tile 1 is further in than tile 5
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Tile 5')).dx,
+          tester.getTopLeft(find.text('Tile 1')).dx);
+    });
+
+    testWidgets('Drop makes the ball fall to the floor and settle',
+        (tester) async {
+      await tester.pumpWidget(_app(const PhysicsDemo()));
+      final top = tester.getCenter(find.byKey(PhysicsDemo.ballKey)).dy;
+      await tester.tap(find.text('Drop'));
+      await tester.pumpAndSettle();
+      final bottom = tester.getCenter(find.byKey(PhysicsDemo.ballKey)).dy;
+      expect(bottom, greaterThan(top + 300));
     });
   });
 }
